@@ -1,0 +1,702 @@
+**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { 
+  Settings, 
+  Sparkles, 
+  ChevronLeft, 
+  Send, 
+  X, 
+  Volume2, 
+  VolumeX, 
+  Vibrate, 
+  VibrateOff,
+  History,
+  Delete,
+  RotateCcw
+} from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
+import { create, all } from 'mathjs';
+import { clsx, type ClassValue } from 'clsx';
+import { twMerge } from 'tailwind-merge';
+
+const math = create(all);
+
+function cn(...inputs: ClassValue[]) {
+  return twMerge(clsx(inputs));
+}
+
+// --- Types ---
+
+type Theme = 
+  | 'minimal-white' 
+  | 'royal-gold' 
+  | 'cyberpunk-neon' 
+  | 'ocean-breeze' 
+  | 'sunset-orange' 
+  | 'forest-green' 
+  | 'cherry-blossom' 
+  | 'matrix-code' 
+  | 'northern-lights';
+
+interface Message {
+  id: string;
+  text: string;
+  sender: 'user' | 'ai';
+  timestamp: number;
+}
+
+// --- Constants ---
+
+const THEMES: { id: Theme; name: string; color: string }[] = [
+  { id: 'minimal-white', name: 'Minimal White', color: '#ffffff' },
+  { id: 'royal-gold', name: 'Royal Gold', color: '#fbbf24' },
+  { id: 'cyberpunk-neon', name: 'Cyberpunk Neon', color: '#22d3ee' },
+  { id: 'ocean-breeze', name: 'Ocean Breeze', color: '#38bdf8' },
+  { id: 'sunset-orange', name: 'Sunset Orange', color: '#f97316' },
+  { id: 'forest-green', name: 'Forest Green', color: '#10b981' },
+  { id: 'cherry-blossom', name: 'Cherry Blossom', color: '#f472b6' },
+  { id: 'matrix-code', name: 'Matrix Code', color: '#00ff00' },
+  { id: 'northern-lights', name: 'Northern Lights', color: '#2dd4bf' },
+];
+
+const API_KEY = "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";
+const API_URL = "https://openrouter.ai/api/v1/chat/completions";
+const AI_MODEL = "stepfun/step-3.5-flash:free";
+
+// --- Components ---
+
+const AnimatedNumber = ({ value }: { value: string }) => {
+  const [displayValue, setDisplayValue] = useState(0);
+  const targetValue = parseFloat(value.replace(/,/g, '')) || 0;
+
+  useEffect(() => {
+    if (isNaN(targetValue)) {
+      setDisplayValue(0);
+      return;
+    }
+
+    let start = displayValue;
+    const duration = 500;
+    const startTime = performance.now();
+
+    const animate = (currentTime: number) => {
+      const elapsed = currentTime - startTime;
+      const progress = Math.min(elapsed / duration, 1);
+      const current = start + (targetValue - start) * progress;
+      
+      setDisplayValue(current);
+
+      if (progress < 1) {
+        requestAnimationFrame(animate);
+      }
+    };
+
+    requestAnimationFrame(animate);
+  }, [targetValue]);
+
+  const formatted = isNaN(targetValue) ? value : displayValue.toLocaleString(undefined, {
+    maximumFractionDigits: 8
+  });
+
+  return <span>{formatted}</span>;
+};
+
+const TypewriterText = ({ text }: { text: string }) => {
+  return (
+    <div className="flex flex-wrap justify-end">
+      {text.split('').map((char, i) => (
+        <motion.span
+          key={`${i}-${char}`}
+          initial={{ opacity: 0, y: 5 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.1, delay: 0.01 }}
+        >
+          {char}
+        </motion.span>
+      ))}
+    </div>
+  );
+};
+
+const SplashScreen = ({ onComplete }: { onComplete: () => void; key?: string }) => {
+  const text = "PG CALCULATOR";
+  const letters = text.split("");
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      onComplete();
+    }, 3500);
+    return () => clearTimeout(timer);
+  }, [onComplete]);
+
+  return (
+    <motion.div
+      initial={{ opacity: 1 }}
+      exit={{ opacity: 0, scale: 1.2, filter: 'blur(20px)' }}
+      transition={{ duration: 1, ease: [0.4, 0, 0.2, 1] }}
+      className="fixed inset-0 z-[100] bg-[#0D0D12] flex items-center justify-center overflow-hidden"
+    >
+      <div className="relative w-full flex flex-nowrap justify-center items-center overflow-visible px-4">
+        <div className="flex whitespace-nowrap">
+          {letters.map((letter, i) => (
+            <motion.span
+              key={i}
+              initial={{ opacity: 0, y: 100, scale: 0, rotateX: -90 }}
+              animate={{ opacity: 1, y: 0, scale: 1, rotateX: 0 }}
+              transition={{
+                duration: 0.8,
+                delay: i * 0.06,
+                type: "spring",
+                damping: 12,
+                stiffness: 150,
+              }}
+              className="font-black tracking-tighter relative inline-block"
+              style={{
+                fontSize: "clamp(1.5rem, 8vw, 6rem)",
+                color: "transparent",
+                backgroundImage: "linear-gradient(135deg, #4f46e5, #9333ea, #db2777)",
+                backgroundClip: "text",
+                WebkitBackgroundClip: "text",
+                perspective: "1000px",
+                textShadow: `
+                  0 1px 0 #4f46e5,
+                  0 2px 0 #4338ca,
+                  0 3px 0 #3730a3,
+                  0 4px 0 #312e81,
+                  0 10px 20px rgba(0,0,0,0.5),
+                  0 0 20px rgba(147, 51, 234, 0.3)
+                `,
+              }}
+            >
+              {letter === " " ? "\u00A0" : letter}
+            </motion.span>
+          ))}
+        </div>
+        
+        {/* Shiny Sweep Effect */}
+        <motion.div
+          initial={{ left: "-150%" }}
+          animate={{ left: "150%" }}
+          transition={{
+            delay: 1.2,
+            duration: 1.2,
+            ease: "circOut",
+          }}
+          className="absolute top-0 bottom-0 w-32 pointer-events-none z-20"
+          style={{
+            background: "linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent)",
+            transform: "skewX(-30deg)",
+            boxShadow: "0 0 50px rgba(255,255,255,0.2)",
+          }}
+        />
+      </div>
+
+      {/* Background Glows */}
+      <motion.div 
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 0.15 }}
+        transition={{ duration: 2 }}
+        className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] bg-purple-600 rounded-full blur-[150px] -z-10"
+      />
+    </motion.div>
+  );
+};
+
+export default function App() {
+  // State
+  const [showSplash, setShowSplash] = useState(true);
+  const [theme, setTheme] = useState<Theme>('minimal-white');
+  const [expression, setExpression] = useState('');
+  const [result, setResult] = useState('');
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [messages, setMessages] = useState<Message[]>([
+    {
+      id: 'welcome',
+      text: 'હું પાર્થ છું. શું તમે મને તમારી સમસ્યા પૂછી શકો છો?',
+      sender: 'ai',
+      timestamp: Date.now(),
+    }
+  ]);
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [vibrationEnabled, setVibrationEnabled] = useState(true);
+  const [isLocked, setIsLocked] = useState(false);
+  const [isTyping, setIsTyping] = useState(false);
+  const [error, setError] = useState(false);
+
+  const chatEndRef = useRef<HTMLDivElement>(null);
+  const chatInputRef = useRef<HTMLInputElement>(null);
+
+  // Effects
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+  }, [theme]);
+
+  useEffect(() => {
+    if (chatOpen) {
+      setTimeout(() => chatInputRef.current?.focus(), 300);
+    }
+  }, [chatOpen]);
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, isTyping]);
+
+  // Handlers
+  const playSound = (type: 'click' | 'type' = 'click') => {
+    if (!soundEnabled) return;
+    const url = type === 'click' 
+      ? 'https://assets.mixkit.co/active_storage/sfx/2571/2571-preview.mp3'
+      : 'https://www.soundjay.com/communication/typewriter-key-1.mp3';
+    const audio = new Audio(url);
+    audio.volume = type === 'click' ? 0.2 : 0.1;
+    audio.play().catch(() => {});
+  };
+
+  const triggerVibration = () => {
+    if (!vibrationEnabled || !navigator.vibrate) return;
+    navigator.vibrate(10);
+  };
+
+  const handleAction = useCallback((value: string) => {
+    if (isLocked) return;
+    setIsLocked(true);
+    setTimeout(() => setIsLocked(false), 150);
+
+    playSound('type');
+    triggerVibration();
+
+    if (value === 'AC') {
+      setExpression('');
+      setResult('');
+      setError(false);
+    } else if (value === '=') {
+      try {
+        let cleanExpr = expression
+          .replace(/×/g, '*')
+          .replace(/÷/g, '/')
+          .replace(/sin\(/g, 'sin(')
+          .replace(/cos\(/g, 'cos(')
+          .replace(/tan\(/g, 'tan(')
+          .replace(/log\(/g, 'log10(')
+          .replace(/ln\(/g, 'log(')
+          .replace(/√\(/g, 'sqrt(')
+          .replace(/π/g, 'pi')
+          .replace(/e/g, 'e');
+        
+        const res = math.evaluate(cleanExpr);
+        setResult(res.toString());
+        setError(false);
+      } catch (e) {
+        setError(true);
+        setTimeout(() => setError(false), 500);
+      }
+    } else if (value === 'DEL') {
+      setExpression(prev => prev.slice(0, -1));
+    } else {
+      setExpression(prev => prev + value);
+    }
+  }, [expression, isLocked, soundEnabled, vibrationEnabled]);
+
+  const sendMessageToAI = async (text: string) => {
+    if (!text.trim()) return;
+
+    const userMsg: Message = {
+      id: Date.now().toString(),
+      text,
+      sender: 'user',
+      timestamp: Date.now(),
+    };
+
+    setMessages(prev => [...prev, userMsg]);
+    setIsTyping(true);
+
+    try {
+      const response = await fetch(API_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${API_KEY}`,
+        },
+        body: JSON.stringify({
+          model: AI_MODEL,
+          messages: [
+            { role: 'system', content: 'You are Parth, a helpful mathematical assistant. You MUST communicate ONLY in Gujarati. Your name is Parth. Help the user with calculations and math questions in Gujarati.' },
+            ...messages.map(m => ({ role: m.sender === 'user' ? 'user' : 'assistant', content: m.text })),
+            { role: 'user', content: text }
+          ],
+        }),
+      });
+
+      const data = await response.json();
+      const aiText = data.choices[0].message.content;
+
+      const aiMsg: Message = {
+        id: (Date.now() + 1).toString(),
+        text: aiText,
+        sender: 'ai',
+        timestamp: Date.now(),
+      };
+
+      setMessages(prev => [...prev, aiMsg]);
+    } catch (err) {
+      console.error('AI Error:', err);
+    } finally {
+      setIsTyping(false);
+    }
+  };
+
+  const CalcButton = ({ 
+    children, 
+    onClick, 
+    className, 
+    variant = 'default'
+  }: { 
+    children: React.ReactNode; 
+    onClick: () => void; 
+    className?: string;
+    variant?: 'default' | 'accent' | 'op';
+    key?: React.Key;
+  }) => {
+    return (
+      <motion.button
+        onPointerDown={(e) => {
+          e.preventDefault();
+          onClick();
+        }}
+        whileTap={{ scale: 0.92, filter: 'brightness(0.8)' }}
+        className={cn(
+          "calc-btn h-16 w-full rounded-2xl flex items-center justify-center text-xl font-semibold shadow-sm",
+          variant === 'default' && "bg-[var(--btn-bg)] text-[var(--btn-text)]",
+          variant === 'accent' && "bg-[var(--accent)] text-white",
+          variant === 'op' && "bg-[var(--panel-bg)] text-[var(--accent)]",
+          className
+        )}
+      >
+        {children}
+      </motion.button>
+    );
+  };
+
+  return (
+    <div className="h-screen w-full flex flex-col relative overflow-hidden safe-top safe-bottom">
+      <AnimatePresence mode="wait">
+        {showSplash && (
+          <SplashScreen key="splash" onComplete={() => setShowSplash(false)} />
+        )}
+      </AnimatePresence>
+
+      {/* SVG Gradient Definition for Icons */}
+      <svg width="0" height="0" className="absolute">
+        <defs>
+          <linearGradient id="ai-logo-gradient" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#4f46e5" />
+            <stop offset="50%" stopColor="#9333ea" />
+            <stop offset="100%" stopColor="#db2777" />
+          </linearGradient>
+        </defs>
+      </svg>
+
+      {/* Header */}
+      <header className="h-16 flex items-center justify-between px-6 z-10">
+        <div className="flex items-center gap-3">
+          <button 
+            onClick={() => setChatOpen(true)}
+            className="p-2 rounded-full bg-white/10 hover:bg-white/20 transition-all hover:scale-110 active:scale-95 shadow-lg shadow-purple-500/10"
+          >
+            <Sparkles className="w-6 h-6" style={{ stroke: 'url(#ai-logo-gradient)' }} />
+          </button>
+          <div className="w-8 h-8 rounded-lg bg-[var(--accent)] flex items-center justify-center text-white font-bold">
+            PG
+          </div>
+        </div>
+        <h1 className="text-[var(--text)] font-display font-bold text-lg">PG Calculator</h1>
+        <button 
+          onClick={() => setSettingsOpen(true)}
+          className="p-2 rounded-full hover:bg-[var(--panel-bg)] transition-colors"
+        >
+          <Settings className="w-6 h-6 text-[var(--text)]" />
+        </button>
+      </header>
+
+      {/* Display Area */}
+      <main className="flex-1 flex flex-col justify-end px-6 pb-8 gap-2">
+        <motion.div 
+          animate={error ? { x: [-10, 10, -10, 10, 0] } : {}}
+          className="flex flex-col items-end overflow-hidden"
+        >
+          <div className="text-[var(--text)] opacity-60 text-2xl font-medium min-h-[2rem] break-all text-right">
+            <TypewriterText text={expression || '0'} />
+          </div>
+          <div className="text-[var(--text)] text-6xl font-display font-bold break-all text-right">
+            {result ? <AnimatedNumber value={result} /> : ''}
+          </div>
+        </motion.div>
+      </main>
+
+      {/* Keypad Container */}
+      <div className="relative px-4 pb-8">
+        {/* Standard Keypad */}
+        <div className="grid grid-cols-4 gap-3 relative z-10 bg-[var(--bg)] pt-2">
+          <CalcButton onClick={() => handleAction('AC')} variant="op">AC</CalcButton>
+          <CalcButton onClick={() => handleAction('(')} variant="op">(</CalcButton>
+          <CalcButton onClick={() => handleAction(')')} variant="op">)</CalcButton>
+          <CalcButton onClick={() => handleAction('÷')} variant="accent">÷</CalcButton>
+
+          <CalcButton onClick={() => handleAction('7')}>7</CalcButton>
+          <CalcButton onClick={() => handleAction('8')}>8</CalcButton>
+          <CalcButton onClick={() => handleAction('9')}>9</CalcButton>
+          <CalcButton onClick={() => handleAction('×')} variant="accent">×</CalcButton>
+
+          <CalcButton onClick={() => handleAction('4')}>4</CalcButton>
+          <CalcButton onClick={() => handleAction('5')}>5</CalcButton>
+          <CalcButton onClick={() => handleAction('6')}>6</CalcButton>
+          <CalcButton onClick={() => handleAction('-')} variant="accent">-</CalcButton>
+
+          <CalcButton onClick={() => handleAction('1')}>1</CalcButton>
+          <CalcButton onClick={() => handleAction('2')}>2</CalcButton>
+          <CalcButton onClick={() => handleAction('3')}>3</CalcButton>
+          <CalcButton onClick={() => handleAction('+')} variant="accent">+</CalcButton>
+
+          <CalcButton onClick={() => handleAction('0')} className="col-span-1">0</CalcButton>
+          <CalcButton onClick={() => handleAction('.')}>.</CalcButton>
+          <CalcButton onClick={() => handleAction('DEL')} variant="op">
+            <Delete className="w-6 h-6" />
+          </CalcButton>
+          <CalcButton onClick={() => handleAction('=')} variant="accent">=</CalcButton>
+        </div>
+      </div>
+
+      {/* Settings Modal */}
+      <AnimatePresence>
+        {settingsOpen && (
+          <>
+            <motion.div 
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setSettingsOpen(false)}
+              className="fixed inset-0 bg-black/40 backdrop-blur-sm z-40"
+            />
+            <motion.div 
+              initial={{ y: '100%' }}
+              animate={{ y: 0 }}
+              exit={{ y: '100%' }}
+              transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+              className="fixed bottom-0 left-0 right-0 glass rounded-t-[32px] z-50 p-8 max-h-[80vh] overflow-y-auto"
+            >
+              <div className="flex items-center justify-between mb-8">
+                <h2 className="text-2xl font-display font-bold text-[var(--text)]">Settings</h2>
+                <button onClick={() => setSettingsOpen(false)} className="p-2 rounded-full bg-black/5">
+                  <X className="w-6 h-6 text-[var(--text)]" />
+                </button>
+              </div>
+
+              <section className="mb-8">
+                <h3 className="text-sm font-semibold uppercase tracking-wider text-[var(--text)] opacity-50 mb-4">Choose Theme</h3>
+                <div className="grid grid-cols-2 gap-4">
+                  {THEMES.map((t) => (
+                    <button
+                      key={t.id}
+                      onClick={() => setTheme(t.id)}
+                      className={cn(
+                        "flex items-center gap-3 p-3 rounded-xl border transition-all",
+                        theme === t.id ? "border-[var(--accent)] bg-[var(--accent)]/10" : "border-black/5 hover:bg-black/5"
+                      )}
+                    >
+                      <div className="w-6 h-6 rounded-full border border-black/10" style={{ backgroundColor: t.color }} />
+                      <span className="text-sm font-medium text-[var(--text)]">{t.name}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+
+              <section>
+                <h3 className="text-sm font-semibold uppercase tracking-wider text-[var(--text)] opacity-50 mb-4">Preferences</h3>
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between p-4 rounded-xl bg-black/5">
+                    <div className="flex items-center gap-3">
+                      {soundEnabled ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}
+                      <span className="font-medium">Sound Effects</span>
+                    </div>
+                    <button 
+                      onClick={() => setSoundEnabled(!soundEnabled)}
+                      className={cn(
+                        "w-12 h-6 rounded-full transition-colors relative",
+                        soundEnabled ? "bg-[var(--accent)]" : "bg-gray-300"
+                      )}
+                    >
+                      <div className={cn(
+                        "absolute top-1 w-4 h-4 rounded-full bg-white transition-all",
+                        soundEnabled ? "left-7" : "left-1"
+                      )} />
+                    </button>
+                  </div>
+
+                  <div className="flex items-center justify-between p-4 rounded-xl bg-black/5">
+                    <div className="flex items-center gap-3">
+                      {vibrationEnabled ? <Vibrate className="w-5 h-5" /> : <VibrateOff className="w-5 h-5" />}
+                      <span className="font-medium">Haptic Feedback</span>
+                    </div>
+                    <button 
+                      onClick={() => setVibrationEnabled(!vibrationEnabled)}
+                      className={cn(
+                        "w-12 h-6 rounded-full transition-colors relative",
+                        vibrationEnabled ? "bg-[var(--accent)]" : "bg-gray-300"
+                      )}
+                    >
+                      <div className={cn(
+                        "absolute top-1 w-4 h-4 rounded-full bg-white transition-all",
+                        vibrationEnabled ? "left-7" : "left-1"
+                      )} />
+                    </button>
+                  </div>
+                </div>
+              </section>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+
+      {/* AI Chat Overlay */}
+      <AnimatePresence>
+        {chatOpen && (
+          <>
+            {/* Backdrop */}
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setChatOpen(false)}
+              className="fixed inset-0 bg-black/20 backdrop-blur-sm z-[55]"
+            />
+            
+            <motion.div 
+              initial={{ y: '100%', scale: 0.95, opacity: 0 }}
+              animate={{ y: 0, scale: 1, opacity: 1 }}
+              exit={{ y: '100%', scale: 0.95, opacity: 0 }}
+              transition={{ 
+                type: 'spring', 
+                damping: 25, 
+                stiffness: 200,
+                mass: 0.8
+              }}
+              className="fixed inset-0 bg-[var(--bg)] z-[60] flex flex-col shadow-2xl"
+            >
+              <motion.header 
+                initial={{ opacity: 0, y: -20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.2 }}
+                className="h-16 flex items-center px-4 border-b border-black/5"
+              >
+                <button onClick={() => setChatOpen(false)} className="p-2 mr-2 hover:bg-black/5 rounded-full transition-colors">
+                  <ChevronLeft className="w-6 h-6 text-[var(--text)]" />
+                </button>
+                <h2 className="text-xl font-display font-bold text-[var(--text)]">PG AI</h2>
+              </motion.header>
+
+              <div className="flex-1 overflow-y-auto p-6 space-y-6">
+                {messages.length === 0 && (
+                  <motion.div 
+                    initial={{ opacity: 0, scale: 0.8 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    transition={{ delay: 0.3, type: 'spring' }}
+                    className="h-full flex flex-col items-center justify-center text-center opacity-80"
+                  >
+                    <motion.div 
+                      animate={{ 
+                        rotate: [0, 5, -5, 0],
+                        scale: [1, 1.1, 1]
+                      }}
+                      transition={{ 
+                        repeat: Infinity, 
+                        duration: 4,
+                        ease: "easeInOut"
+                      }}
+                      className="relative mb-4"
+                    >
+                      <div className="absolute inset-0 blur-3xl bg-purple-500/30 rounded-full animate-pulse" />
+                      <Sparkles className="w-20 h-20 relative z-10" style={{ stroke: 'url(#ai-logo-gradient)' }} />
+                    </motion.div>
+                    <motion.p 
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: 0.5 }}
+                      className="text-2xl font-display font-bold bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 bg-clip-text text-transparent"
+                    >
+                      હું તમારી કેવી રીતે મદદ કરી શકું?
+                    </motion.p>
+                  </motion.div>
+                )}
+                {messages.map((msg, idx) => (
+                  <motion.div 
+                    initial={{ opacity: 0, x: msg.sender === 'user' ? 20 : -20, y: 10 }}
+                    animate={{ opacity: 1, x: 0, y: 0 }}
+                    transition={{ delay: 0.1 * (idx % 5) }}
+                    key={msg.id}
+                    className={cn(
+                      "flex flex-col max-w-[85%]",
+                      msg.sender === 'user' ? "ml-auto items-end" : "mr-auto items-start"
+                    )}
+                  >
+                  {msg.sender === 'ai' && <span className="text-[10px] font-bold uppercase tracking-widest mb-1 opacity-50 ml-1">PG AI</span>}
+                  <div className={cn(
+                    "px-4 py-3 rounded-2xl text-sm font-medium shadow-sm",
+                    msg.sender === 'user' 
+                      ? "bg-[var(--accent)] text-white rounded-tr-none" 
+                      : "bg-[var(--panel-bg)] text-[var(--text)] rounded-tl-none"
+                  )}>
+                    {msg.text}
+                  </div>
+                </motion.div>
+              ))}
+              {isTyping && (
+                <div className="flex flex-col items-start mr-auto max-w-[85%]">
+                  <span className="text-[10px] font-bold uppercase tracking-widest mb-1 opacity-50 ml-1">PG AI</span>
+                  <div className="bg-[var(--panel-bg)] px-4 py-3 rounded-2xl rounded-tl-none flex gap-1">
+                    <motion.div animate={{ opacity: [0.4, 1, 0.4] }} transition={{ repeat: Infinity, duration: 1 }} className="w-1.5 h-1.5 rounded-full bg-[var(--text)]" />
+                    <motion.div animate={{ opacity: [0.4, 1, 0.4] }} transition={{ repeat: Infinity, duration: 1, delay: 0.2 }} className="w-1.5 h-1.5 rounded-full bg-[var(--text)]" />
+                    <motion.div animate={{ opacity: [0.4, 1, 0.4] }} transition={{ repeat: Infinity, duration: 1, delay: 0.4 }} className="w-1.5 h-1.5 rounded-full bg-[var(--text)]" />
+                  </div>
+                </div>
+              )}
+              <div ref={chatEndRef} />
+            </div>
+
+            <div className="p-4 border-t border-black/5 bg-[var(--bg)]">
+              <form 
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const input = e.currentTarget.elements.namedItem('message') as HTMLInputElement;
+                  sendMessageToAI(input.value);
+                  input.value = '';
+                }}
+                className="flex gap-2"
+              >
+                <input 
+                  ref={chatInputRef}
+                  name="message"
+                  type="text" 
+                  placeholder="તમારો પ્રશ્ન અહીં લખો..."
+                  onInput={() => playSound('type')}
+                  className="flex-1 h-12 px-4 rounded-xl bg-black/5 border-none focus:ring-2 focus:ring-[var(--accent)] text-[var(--text)]"
+                />
+                <button 
+                  type="submit"
+                  className="w-12 h-12 flex items-center justify-center rounded-xl bg-[var(--accent)] text-white shadow-lg"
+                >
+                  <Send className="w-5 h-5" />
+                </button>
+              </form>
+            </div>
+          </motion.div>
+        </>
+      )}
+    </AnimatePresence>
+    </div>
+  );
+}
